@@ -31,6 +31,7 @@ p{font-size:13px;line-height:1.9;margin:14px 0}
 
 <div id="editor" class="box" hidden>
 <h2>بطاقة جديدة</h2>
+<label>اسم البطاقة<input id="cname" maxlength="60" placeholder="مثلاً: اسم العميل"></label>
 <label>صورة الوش<input type="file" id="f0" accept="image/*"></label>
 <label>صورة الضهر<input type="file" id="f1" accept="image/*"></label>
 <button class="main" id="save" disabled>حفظ وعمل لينك للعميل</button>
@@ -70,6 +71,8 @@ function standalone(){
 
 /* ===== صفحة العميل ===== */
 async function client(id){
+  const cname=(new URLSearchParams(location.search).get('n')||'').replace(/[\\/:*?"<>|]/g,' ').trim().slice(0,60)||'card'
+  if(cname!=='card')document.title=cname
   say('جاري التحميل…')
   let imgs
   try{
@@ -99,8 +102,8 @@ async function client(id){
   $('html').onclick=()=>{
     const [a,z]=imgs.map(img=>{const [c,x]=canvas(W,H);x.drawImage(img,0,0,W,H);return c.toDataURL('image/jpeg',.92)})
     const css=document.querySelector('style').textContent
-    const page='<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+document.title+'</title><style>'+css+'</style></head><body><div id="view"><div id="card" role="button" tabindex="0" aria-label="اقلب البطاقة" style="'+card.getAttribute('style')+'"><img alt="وش البطاقة" src="'+a+'"><img alt="ضهر البطاقة" src="'+z+'"></div><p>اضغط على البطاقة أو اسحبها لعرض الوجه الآخر.</p><button id="flip">قلب البطاقة</button></div><script>('+standalone+')()<\/script></body></html>'
-    download(new Blob([page],{type:'text/html'}),'card.html')
+    const page='<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+document.title.replace(/[<>&]/g,'')+'</title><style>'+css+'</style></head><body><div id="view"><div id="card" role="button" tabindex="0" aria-label="اقلب البطاقة" style="'+card.getAttribute('style')+'"><img alt="وش البطاقة" src="'+a+'"><img alt="ضهر البطاقة" src="'+z+'"></div><p>اضغط على البطاقة أو اسحبها لعرض الوجه الآخر.</p><button id="flip">قلب البطاقة</button></div><script>('+standalone+')()<\/script></body></html>'
+    download(new Blob([page],{type:'text/html'}),cname+'.html')
     say('تم تجهيز الملف')
   }
 
@@ -108,7 +111,7 @@ async function client(id){
   const [sheet,sx]=canvas(W+80,H*2+120)
   sx.drawImage(f,40,40);sx.drawImage(b,40,H+80,W,H)
   const sheetBlob=()=>new Promise(ok=>sheet.toBlob(ok,'image/png'))
-  $('png').onclick=async()=>{download(await sheetBlob(),'card.png');say('تم تجهيز الصورة')}
+  $('png').onclick=async()=>{download(await sheetBlob(),cname+'.png');say('تم تجهيز الصورة')}
   $('copyImg').onclick=async()=>{
     try{await navigator.clipboard.write([new ClipboardItem({'image/png':sheetBlob()})]);say('تم نسخ الصورة')}
     catch(e){say('المتصفح ده مش بيسمح بنسخ الصور، استخدم "حفظ صورة".')}
@@ -136,7 +139,7 @@ async function client(id){
     add('xref\n0 9\n0000000000 65535 f \n')
     for(let n=1;n<9;n++)add(String(offs[n]).padStart(10,'0')+' 00000 n \n')
     add('trailer\n<</Size 9/Root 1 0 R>>\nstartxref\n'+xref+'\n%%EOF')
-    download(new Blob(parts,{type:'application/pdf'}),'card.pdf')
+    download(new Blob(parts,{type:'application/pdf'}),cname+'.pdf')
     say('تم تجهيز ملف PDF')
   }
 }
@@ -157,6 +160,7 @@ function editor(){
       token=d.access_token;sessionStorage.setItem('t',token);say('');screen()
     }catch(e){say('مفيش اتصال بـ Supabase. راجعي النت وإن المشروع شغال.')}
   }
+  $('cname').oninput=()=>$('result').hidden=true
   const ready=()=>{$('save').disabled=!(files[0]&&files[1]);$('result').hidden=true}
   ;[0,1].forEach(i=>$('f'+i).onchange=async e=>{
     files[i]=null;ready()
@@ -184,7 +188,7 @@ function editor(){
         }
       }
     }catch(e){say('الحفظ فشل، راجعي النت وجربي تاني.');$('save').disabled=false;return}
-    $('link').value=location.origin+location.pathname+'?c='+id
+    $('link').value=location.origin+location.pathname+'?c='+id+($('cname').value.trim()?'&n='+encodeURIComponent($('cname').value.trim()):'')
     $('result').hidden=false;$('save').disabled=false;say('اتحفظت. ابعتي اللينك ده للعميل.')
   }
   $('copyNew').onclick=()=>copyText($('link').value)
