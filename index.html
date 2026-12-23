@@ -43,7 +43,7 @@ p{font-size:13px;line-height:1.9;margin:14px 0}
 <div id="view" hidden>
 <div id="card" role="button" tabindex="0" aria-label="اقلب البطاقة"><img alt="وش البطاقة"><img alt="ضهر البطاقة"></div>
 <p>اضغط على البطاقة أو اسحبها لعرض الوجه الآخر.</p>
-<div class="row"><button id="flip">قلب البطاقة</button><button id="copy">نسخ اللينك</button><button id="pdf">حفظ PDF</button><button id="png">حفظ صورة</button><button id="copyImg">نسخ الصورة</button></div>
+<div class="row"><button id="flip">قلب البطاقة</button><button id="copy">نسخ اللينك</button><button id="html">تحميل HTML</button><button id="pdf">حفظ PDF</button><button id="png">حفظ صورة</button><button id="copyImg">نسخ الصورة</button></div>
 </div>
 <p id="note" role="status"></p>
 
@@ -56,6 +56,17 @@ const copyText=async t=>{try{await navigator.clipboard.writeText(t);say('تم ن
 const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);return[c,x]}
 const download=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()}
 const load=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src})
+
+function standalone(){
+  const card=document.getElementById('card')
+  let x0=null,swiped=false
+  const flip=()=>card.classList.toggle('flipped')
+  card.onpointerdown=e=>{x0=e.clientX;swiped=false;card.setPointerCapture(e.pointerId)}
+  card.onpointerup=e=>{if(x0!==null&&Math.abs(e.clientX-x0)>25){swiped=true;flip()}x0=null}
+  card.onclick=()=>{if(!swiped)flip();swiped=false}
+  card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}}
+  document.getElementById('flip').onclick=flip
+}
 
 /* ===== صفحة العميل ===== */
 async function client(id){
@@ -83,6 +94,15 @@ async function client(id){
   card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}}
   $('flip').onclick=flip
   $('copy').onclick=()=>copyText(location.href)
+
+  /* ملف HTML مستقل: الكارت التفاعلي وصوره جواه، ويفتح من غير نت */
+  $('html').onclick=()=>{
+    const [a,z]=imgs.map(img=>{const [c,x]=canvas(W,H);x.drawImage(img,0,0,W,H);return c.toDataURL('image/jpeg',.92)})
+    const css=document.querySelector('style').textContent
+    const page='<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+document.title+'</title><style>'+css+'</style></head><body><div id="view"><div id="card" role="button" tabindex="0" aria-label="اقلب البطاقة" style="'+card.getAttribute('style')+'"><img alt="وش البطاقة" src="'+a+'"><img alt="ضهر البطاقة" src="'+z+'"></div><p>اضغط على البطاقة أو اسحبها لعرض الوجه الآخر.</p><button id="flip">قلب البطاقة</button></div><script>('+standalone+')()<\/script></body></html>'
+    download(new Blob([page],{type:'text/html'}),'card.html')
+    say('تم تجهيز الملف')
+  }
 
   /* صورة واحدة: الوش فوق والضهر تحت */
   const [sheet,sx]=canvas(W+80,H*2+120)
