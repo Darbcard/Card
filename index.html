@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>درب | بطاقة العضوية</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f1ec;color:#242323;font-family:'Segoe UI',Tahoma,sans-serif;min-height:100vh;display:grid;place-content:center;justify-items:center;text-align:center;padding:20px 3vw}
+[hidden]{display:none!important}
+.box{width:min(92vw,360px);text-align:right}
+label{display:block;font-weight:700;font-size:14px;margin-bottom:14px}
+input{display:block;width:100%;margin-top:6px;padding:10px;font:inherit;font-size:16px;border:1px solid #d6d2c9;border-radius:7px;background:#fff}
+button{font:inherit;font-size:14px;padding:9px 20px;border-radius:50px;border:1px solid #b58d43;background:transparent;color:#211f1c;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+.main{width:100%;background:#1a1919;color:#efd090;padding:12px}
+p{font-size:13px;line-height:1.9;margin:14px 0}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#view{width:min(92vw,855px);perspective:1700px;touch-action:pan-y pinch-zoom}
+#card{position:relative;width:100%;margin:auto;aspect-ratio:1.6;cursor:pointer;transform-style:preserve-3d;transition:transform .56s cubic-bezier(.21,.65,.25,1);border-radius:4.6%/7.4%;box-shadow:0 16px 55px #483a1b26;-webkit-tap-highlight-color:transparent;user-select:none}
+#card.flipped{transform:rotateY(180deg)}
+#card img{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;backface-visibility:hidden;-webkit-backface-visibility:hidden;pointer-events:none}
+#card img+img{transform:rotateY(180deg)}
+@media(prefers-reduced-motion:reduce){#card{transition:none}}
+</style></head><body>
+
+<div id="login" class="box" hidden>
+<h2>دخول</h2>
+<label>الإيميل<input id="email" type="email" dir="ltr" autocomplete="username"></label>
+<label>الباسورد<input id="pass" type="password" dir="ltr" autocomplete="current-password"></label>
+<button class="main" id="enter">دخول</button>
+</div>
+
+<div id="editor" class="box" hidden>
+<h2>بطاقة جديدة</h2>
+<label>صورة الوش<input type="file" id="f0" accept="image/*"></label>
+<label>صورة الضهر<input type="file" id="f1" accept="image/*"></label>
+<button class="main" id="save" disabled>حفظ وعمل لينك للعميل</button>
+<div id="result" hidden>
+<label style="margin-top:16px">لينك العميل<input id="link" dir="ltr" readonly></label>
+<div class="row"><button id="copyNew">نسخ اللينك</button><button id="open">فتح صفحة العميل</button></div>
+</div>
+</div>
+
+<div id="view" hidden>
+<div id="card" role="button" tabindex="0" aria-label="اقلب البطاقة"><img alt="وش البطاقة"><img alt="ضهر البطاقة"></div>
+<p>اضغط على البطاقة أو اسحبها لعرض الوجه الآخر.</p>
+<div class="row"><button id="flip">قلب البطاقة</button><button id="copy">نسخ اللينك</button><button id="pdf">حفظ PDF</button><button id="png">حفظ صورة</button><button id="copyImg">نسخ الصورة</button></div>
+</div>
+<p id="note" role="status"></p>
+
+<script>
+const SB='https://xqkuyalyydfhosrqenyp.supabase.co'
+const KEY='sb_publishable_7XuhfmKD7IsVb5XhuBD5Nw_lD75koMz'
+const $=id=>document.getElementById(id)
+const say=t=>$('note').textContent=t
+const copyText=async t=>{try{await navigator.clipboard.writeText(t);say('تم نسخ اللينك')}catch(e){prompt('انسخ اللينك:',t)}}
+const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);return[c,x]}
+const download=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+const load=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src})
+
+/* ===== صفحة العميل ===== */
+async function client(id){
+  say('جاري التحميل…')
+  let imgs
+  try{
+    imgs=await Promise.all(['f','b'].map(async n=>{
+      const r=await fetch(SB+'/storage/v1/object/public/cards/'+id+'/'+n+'.jpg')
+      if(!r.ok)throw 0
+      return load(URL.createObjectURL(await r.blob()))
+    }))
+  }catch(e){say('البطاقة مش متاحة دلوقتي. تأكد من اللينك وجرب تاني.');return}
+  const [f,b]=imgs,W=f.width,H=f.height,card=$('card')
+  card.querySelectorAll('img').forEach((el,i)=>el.src=imgs[i].src)
+  card.style.aspectRatio=W+'/'+H
+  card.style.maxWidth=W>=H?'':'360px'
+  card.style.borderRadius=W>=H?'4.6%/7.4%':'7.4%/4.6%'
+  $('view').hidden=false;say('')
+
+  let x0=null,swiped=false
+  const flip=()=>card.classList.toggle('flipped')
+  card.onpointerdown=e=>{x0=e.clientX;swiped=false;card.setPointerCapture(e.pointerId)}
+  card.onpointerup=e=>{if(x0!==null&&Math.abs(e.clientX-x0)>25){swiped=true;flip()}x0=null}
+  card.onclick=()=>{if(!swiped)flip();swiped=false}
+  card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}}
+  $('flip').onclick=flip
+  $('copy').onclick=()=>copyText(location.href)
+
+  /* صورة واحدة: الوش فوق والضهر تحت */
+  const [sheet,sx]=canvas(W+80,H*2+120)
+  sx.drawImage(f,40,40);sx.drawImage(b,40,H+80,W,H)
+  const sheetBlob=()=>new Promise(ok=>sheet.toBlob(ok,'image/png'))
+  $('png').onclick=async()=>{download(await sheetBlob(),'card.png');say('تم تجهيز الصورة')}
+  $('copyImg').onclick=async()=>{
+    try{await navigator.clipboard.write([new ClipboardItem({'image/png':sheetBlob()})]);say('تم نسخ الصورة')}
+    catch(e){say('المتصفح ده مش بيسمح بنسخ الصور، استخدم "حفظ صورة".')}
+  }
+
+  $('pdf').onclick=()=>{
+    const enc=new TextEncoder(),parts=[],offs=[]
+    let len=0
+    const add=x=>{const d=typeof x==='string'?enc.encode(x):x;parts.push(d);len+=d.length}
+    const obj=(n,head,stream)=>{offs[n]=len;add(n+' 0 obj\n'+head);if(stream){add('\nstream\n');add(stream);add('\nendstream')}add('\nendobj\n')}
+    const pw=W>=H?242.65:153,ph=+(pw*H/W).toFixed(2)
+    add('%PDF-1.4\n')
+    obj(1,'<</Type/Catalog/Pages 2 0 R>>')
+    obj(2,'<</Type/Pages/Count 2/Kids[3 0 R 6 0 R]>>')
+    imgs.forEach((img,i)=>{
+      const n=3+i*3,[c,x]=canvas(W,H)
+      x.drawImage(img,0,0,W,H)
+      const bytes=Uint8Array.from(atob(c.toDataURL('image/jpeg',.95).split(',')[1]),ch=>ch.charCodeAt(0))
+      const draw='q '+pw+' 0 0 '+ph+' 0 0 cm /I Do Q'
+      obj(n,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+pw+' '+ph+']/Resources<</XObject<</I '+(n+2)+' 0 R>>>>/Contents '+(n+1)+' 0 R>>')
+      obj(n+1,'<</Length '+draw.length+'>>',draw)
+      obj(n+2,'<</Type/XObject/Subtype/Image/Width '+W+'/Height '+H+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+bytes.length+'>>',bytes)
+    })
+    const xref=len
+    add('xref\n0 9\n0000000000 65535 f \n')
+    for(let n=1;n<9;n++)add(String(offs[n]).padStart(10,'0')+' 00000 n \n')
+    add('trailer\n<</Size 9/Root 1 0 R>>\nstartxref\n'+xref+'\n%%EOF')
+    download(new Blob(parts,{type:'application/pdf'}),'card.pdf')
+    say('تم تجهيز ملف PDF')
+  }
+}
+
+/* ===== المحرر ===== */
+function editor(){
+  let token=sessionStorage.getItem('t')
+  const files=[null,null]
+  const screen=()=>{$('login').hidden=!!token;$('editor').hidden=!token}
+  screen()
+  $('pass').onkeydown=e=>{if(e.key==='Enter')$('enter').click()}
+  $('enter').onclick=async()=>{
+    say('جاري الدخول…')
+    try{
+      const r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value.trim(),password:$('pass').value})})
+      const d=await r.json()
+      if(!r.ok){say('الدخول فشل: '+(d.msg||d.error_description||r.status));return}
+      token=d.access_token;sessionStorage.setItem('t',token);say('');screen()
+    }catch(e){say('مفيش اتصال بـ Supabase. راجعي النت وإن المشروع شغال.')}
+  }
+  const ready=()=>{$('save').disabled=!(files[0]&&files[1]);$('result').hidden=true}
+  ;[0,1].forEach(i=>$('f'+i).onchange=async e=>{
+    files[i]=null;ready()
+    const file=e.target.files[0]
+    if(!file)return
+    try{
+      const img=await load(URL.createObjectURL(file)),k=Math.min(1,1600/Math.max(img.width,img.height))
+      const [c,x]=canvas(Math.round(img.width*k),Math.round(img.height*k))
+      x.drawImage(img,0,0,c.width,c.height)
+      files[i]=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.92))
+      say('');ready()
+    }catch(err){say('الصورة دي مش بتفتح. جربي PNG أو JPG.')}
+  })
+  $('save').onclick=async()=>{
+    $('save').disabled=true;say('جاري الحفظ…')
+    const id=crypto.randomUUID()
+    try{
+      for(const [i,n] of ['f','b'].entries()){
+        const r=await fetch(SB+'/storage/v1/object/cards/'+id+'/'+n+'.jpg',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+token,'Content-Type':'image/jpeg'},body:files[i]})
+        if(!r.ok){
+          const d=await r.json().catch(()=>({})),m=d.message||String(r.status)
+          if(/jwt|exp|token/i.test(m)){token=null;sessionStorage.removeItem('t');screen();say('الجلسة انتهت، ادخلي تاني.')}
+          else say('الحفظ فشل: '+m)
+          $('save').disabled=false;return
+        }
+      }
+    }catch(e){say('الحفظ فشل، راجعي النت وجربي تاني.');$('save').disabled=false;return}
+    $('link').value=location.origin+location.pathname+'?c='+id
+    $('result').hidden=false;$('save').disabled=false;say('اتحفظت. ابعتي اللينك ده للعميل.')
+  }
+  $('copyNew').onclick=()=>copyText($('link').value)
+  $('open').onclick=()=>window.open($('link').value,'_blank')
+}
+
+const id=new URLSearchParams(location.search).get('c')
+if(id===null)editor()
+else if(/^[0-9a-f-]{36}$/.test(id))client(id)
+else say('اللينك ناقص أو غلط.')
+</script></body></html>
